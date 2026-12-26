@@ -45,6 +45,10 @@ function defaultOffice(saved) {
 class TemplateError extends Error {}
 
 async function fetchOffice(definition) {
+  // Use the bundled signature even when the host rewrites .html requests.
+  const bundled = window.officeDefaults?.[definition.file];
+  if (bundled) return bundled;
+
   const response = await fetch(definition.file, { cache: "no-cache" });
   if (!response.ok) {
     throw new TemplateError(`Could not load ${definition.label} (HTTP ${response.status}).`);
