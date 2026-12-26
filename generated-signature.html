@@ -6,6 +6,7 @@
     <title>Generated Email Signature</title>
   </head>
   <body>
+    <script src="offices.js"></script>
     <script>
       const signatureId = new URLSearchParams(window.location.search).get("generated");
       let signatures = [];
@@ -20,7 +21,7 @@
       }
 
       const signature = signatures.find((item) => item.id === signatureId);
-      if (signature?.html) {
+      if (signature?.html && isActiveOffice(signature)) {
         document.open();
         document.write(signature.html);
         document.close();

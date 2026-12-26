@@ -36,13 +36,10 @@ function openGenerator(saved) {
 function defaultOffice(saved) {
   const content = saved?.html || "";
   if (saved?.companyId === "twgg") {
-    if (content.includes("Pokhara Centre")) return "twgg-all";
-    if (content.includes("New Baneshwor")) return "twgg-kathmandu";
-    if (content.includes("Newroad, Pokhara")) return "twgg-pokhara";
+    if (content.includes("Kathmandu")) return "twgg-kathmandu";
     return "twgg-melbourne";
   }
-  if (content.includes("Sydney Office")) return "ghothane-both";
-  return content.includes("Pitt Street") ? "ghothane-sydney" : "ghothane-melbourne";
+  return "ghothane-melbourne";
 }
 
 async function loadOffice(saved) {
@@ -63,12 +60,38 @@ async function loadOffice(saved) {
     sourceHtml = html;
     originalHtml = previous || undefined;
     fields.replaceChildren();
+    if (previous && !html.includes('data-workplace="banner"')) {
+      const response = await fetch(definition.file);
+      if (!response.ok) throw new Error();
+      const fallback = await response.text();
+      if (request !== requestNumber) return;
+      html = insertWorkplace(html, fallback);
+      originalHtml = html;
+      sourceHtml = html;
+    }
     buildSignature = createEditor(html, saved?.values);
     submit.disabled = false;
   } catch {
     fields.replaceChildren();
     showError("Could not load this signature. Try Reset defaults from the hosted site.");
   }
+}
+
+function insertWorkplace(html, defaults) {
+  const parser = new DOMParser();
+  const signature = parser.parseFromString(html, "text/html");
+  const banner = parser.parseFromString(defaults, "text/html").querySelector("[data-workplace]");
+  const old = signature.querySelector("[data-workplace]");
+  if (old) {
+    old.replaceWith(banner);
+    return signature.head.innerHTML + signature.body.innerHTML;
+  }
+  const notice = [...signature.querySelectorAll("td")].find(cell =>
+    !cell.querySelector("table") && /^(Liability limited|In order to reduce|Our Business|Disclaimer:)/.test(cell.textContent.trim())
+  );
+  if (notice) notice.closest("table").before(banner);
+  else signature.body.append(banner);
+  return signature.head.innerHTML + signature.body.innerHTML;
 }
 
 function createEditor(html, values) {
@@ -99,7 +122,8 @@ function createEditor(html, values) {
     if (id) input.id = "generator-" + id;
     const key = id || label;
     controls[key] = input;
-    input.value = values?.[key] ?? value;
+    if (type === "checkbox") input.checked = (values?.[key] ?? value) === "yes";
+    else input.value = values?.[key] ?? value;
     input.autocomplete = "off";
     wrapper.append(label, input);
     group.append(wrapper);
@@ -137,6 +161,58 @@ function createEditor(html, values) {
   });
 
   const contacts = section("Website and office details");
+  const workplace = section("Workplace banner");
+  const banner = doc.querySelector("[data-workplace]");
+  const visible = field(workplace, "Show workplace banner", "yes", "checkbox", "banner-visible");
+  const lines = [...banner.querySelectorAll("[data-message]")].map(line => ({
+    line,
+    input: field(workplace, line.dataset.message, line.textContent.trim()),
+  }));
+  const panel = banner.querySelector("[bgcolor]");
+  const slogans = lines[0].line.parentElement;
+  const statement = lines[3].line.parentElement;
+  const colors = [
+    ["Text", statement.style.color],
+    ["Accent", banner.querySelector("[data-message] span").style.color],
+    ["Background", panel.getAttribute("bgcolor")],
+  ].map(([label, color]) => {
+    const hex = color.startsWith("#") ? color : "#" + color.match(/\d+/g)
+      .map(channel => Number(channel).toString(16).padStart(2, "0")).join("");
+    return { hex, input: field(workplace, label + " color", hex, "color") };
+  });
+  updates.push(() => {
+    if (!visible.checked || lines.every(({ input }) => !input.value.trim())) {
+      banner.remove();
+      return;
+    }
+    for (const { line, input } of lines) {
+      const message = input.value.trim();
+      if (!message) line.remove();
+      else if (message !== line.textContent.trim()) {
+        const prefix = message.match(/^(Think |We are a |and )/i)?.[0] || "";
+        const emphasis = line.querySelector("span");
+        emphasis.textContent = message.slice(prefix.length);
+        line.replaceChildren(prefix, emphasis);
+      }
+    }
+    const [ink, accent, background] = colors.map(item => item.input.value);
+    panel.bgColor = background;
+    panel.style.backgroundColor = background;
+    slogans.bgColor = ink;
+    slogans.style.backgroundColor = ink;
+    statement.style.color = ink;
+    statement.style.borderLeftColor = accent;
+    for (const word of slogans.querySelectorAll("span")) word.style.color = accent;
+    if (!slogans.querySelector("[data-message]")) {
+      slogans.remove();
+      statement.style.borderLeft = "none";
+    } else if (!statement.querySelector("[data-message]")) {
+      statement.remove();
+      slogans.width = "100%";
+      slogans.style.width = "100%";
+      slogans.align = "center";
+    }
+  });
   const notices = section("Notices and disclaimer");
   const media = section("Logo, icons and social links");
   let office = "";
@@ -151,7 +227,7 @@ function createEditor(html, values) {
     [/^Although every/, "Virus disclaimer"],
   ];
   for (const cell of doc.querySelectorAll("td")) {
-    if (signOff.contains(cell) || cell.querySelector("table")) continue;
+    if (banner.contains(cell) || signOff.contains(cell) || cell.querySelector("table")) continue;
     const value = cell.textContent.trim();
     if (!value || value === "|" || cell.contains(emailLink) || cell.contains(phoneLink)) continue;
     const link = cell.querySelector("a");
@@ -194,6 +270,7 @@ function createEditor(html, values) {
   }
 
   for (const img of doc.images) {
+    if (banner.contains(img)) continue;
     const link = img.closest("a");
     const label = img === doc.images[0] ? "Logo" : img.alt;
     const src = field(media, label + " image URL", img.src, "url");
@@ -213,7 +290,9 @@ function createEditor(html, values) {
   }
 
   return () => {
-    const values = Object.fromEntries(Object.entries(controls).map(([key, input]) => [key, input.value]));
+    const values = Object.fromEntries(Object.entries(controls).map(([key, input]) =>
+      [key, input.type === "checkbox" ? (input.checked ? "yes" : "no") : input.value]
+    ));
     updates.forEach(update => update());
     const output = doc.head.innerHTML + doc.body.innerHTML;
     return {

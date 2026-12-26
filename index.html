@@ -332,6 +332,18 @@
         min-height: 92px;
         resize: vertical;
       }
+      .generator-field input[type="checkbox"] {
+        display: inline-block;
+        width: auto;
+        margin-left: 8px;
+        vertical-align: middle;
+      }
+      .generator-field input[type="color"] {
+        width: 88px;
+        height: 36px;
+        padding: 3px;
+        cursor: pointer;
+      }
       .generator-actions {
         display: flex;
         flex-wrap: wrap;
@@ -433,14 +445,10 @@
           <select id="generator-template" required>
             <optgroup label="Ghothane Lawyers">
               <option value="ghothane-melbourne">Melbourne office only</option>
-              <option value="ghothane-sydney">Sydney office only</option>
-              <option value="ghothane-both">Melbourne &amp; Sydney offices</option>
             </optgroup>
             <optgroup label="TWGG">
               <option value="twgg-melbourne">Melbourne office only</option>
               <option value="twgg-kathmandu">Kathmandu office only</option>
-              <option value="twgg-pokhara">Pokhara office only</option>
-              <option value="twgg-all">Melbourne, Sydney, Kathmandu &amp; Pokhara</option>
             </optgroup>
           </select>
         </label>
@@ -454,6 +462,7 @@
       </form>
     </div>
 
+    <script src="offices.js"></script>
     <script>
       const companies = [
         {
@@ -466,20 +475,6 @@
               name: "Tonnou Ghothane",
               position: "Principal Lawyer",
               variant: "Melbourne office only",
-              email: "tonnou@ghothane.com.au",
-            },
-            {
-              file: "demo-tonnou-sydney.html",
-              name: "Tonnou Ghothane",
-              position: "Principal Lawyer",
-              variant: "Sydney office only",
-              email: "tonnou@ghothane.com.au",
-            },
-            {
-              file: "demo-tonnou-melbourne-sydney.html",
-              name: "Tonnou Ghothane",
-              position: "Principal Lawyer",
-              variant: "Melbourne & Sydney offices",
               email: "tonnou@ghothane.com.au",
             },
           ],
@@ -503,20 +498,6 @@
               variant: "Kathmandu office only",
               email: "tonnou@twgg.com.au",
             },
-            {
-              file: "demo-tonnou-pokhara.html",
-              name: "Tonnou Ghothane",
-              position: "Advisor",
-              variant: "Pokhara office only",
-              email: "tonnou@twgg.com.au",
-            },
-            {
-              file: "demo-tonnou-all-locations.html",
-              name: "Tonnou Ghothane",
-              position: "Advisor",
-              variant: "Melbourne, Sydney, Kathmandu & Pokhara",
-              email: "tonnou@twgg.com.au",
-            },
           ],
         },
       ];
@@ -529,16 +510,6 @@
           file: "ghothane-lawyers/demo-tonnou-melbourne.html",
           label: "Ghothane Lawyers — Melbourne only",
         },
-        "ghothane-sydney": {
-          companyId: "ghothane-lawyers",
-          file: "ghothane-lawyers/demo-tonnou-sydney.html",
-          label: "Ghothane Lawyers — Sydney only",
-        },
-        "ghothane-both": {
-          companyId: "ghothane-lawyers",
-          file: "ghothane-lawyers/demo-tonnou-melbourne-sydney.html",
-          label: "Ghothane Lawyers — Melbourne & Sydney",
-        },
         "twgg-melbourne": {
           companyId: "twgg",
           file: "twgg/demo-tonnou-melbourne.html",
@@ -548,16 +519,6 @@
           companyId: "twgg",
           file: "twgg/demo-tonnou-kathmandu.html",
           label: "TWGG — Kathmandu only",
-        },
-        "twgg-pokhara": {
-          companyId: "twgg",
-          file: "twgg/demo-tonnou-pokhara.html",
-          label: "TWGG — Pokhara only",
-        },
-        "twgg-all": {
-          companyId: "twgg",
-          file: "twgg/demo-tonnou-all-locations.html",
-          label: "TWGG — Melbourne, Sydney, Kathmandu & Pokhara",
         },
       };
       const escapeHtml = (value) =>
@@ -599,7 +560,7 @@
       };
       const signaturesFor = (company) => [
         ...company.signatures,
-        ...loadGeneratedSignatures().filter((sig) => sig.companyId === company.id),
+        ...loadGeneratedSignatures().filter((sig) => sig.companyId === company.id && isActiveOffice(sig)),
       ];
       const initials = (name) =>
         name
