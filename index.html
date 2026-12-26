@@ -272,9 +272,32 @@
         background: #fff;
         border-radius: 12px;
         box-shadow: 0 12px 38px rgba(0, 0, 0, 0.2);
-        max-width: 440px;
+        max-width: 740px;
+        max-height: 94vh;
+        overflow: auto;
+        overscroll-behavior: contain;
         padding: 24px;
         width: 100%;
+      }
+      .generator-dialog details {
+        border-top: 1px solid #dde5ec;
+        padding: 14px 0;
+      }
+      .generator-dialog summary {
+        cursor: pointer;
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+      .generator-actions button:disabled { opacity: .55; }
+      #restore-defaults { margin-right: auto; color: #145681; background: #edf5fa; }
+      .edit-signature {
+        margin-right: 8px;
+        color: #145681;
+        background: #fff;
+        border: 1px solid #aac7db;
+        border-radius: 5px;
+        cursor: pointer;
+        padding: 5px 10px;
       }
       .generator-dialog h2 {
         font-size: 19px;
@@ -300,6 +323,7 @@
         display: block;
         font: inherit;
         margin-top: 6px;
+        font-weight: 400;
         padding: 9px 10px;
         width: 100%;
       }
@@ -310,6 +334,12 @@
       }
       .generator-actions {
         display: flex;
+        flex-wrap: wrap;
+        position: sticky;
+        bottom: -24px;
+        background: white;
+        padding: 14px 0 24px;
+        border-top: 1px solid #dde5ec;
         gap: 10px;
         justify-content: flex-end;
         margin-top: 20px;
@@ -395,8 +425,8 @@
       <form class="generator-dialog" id="generator-form">
         <h2>Signature Generator</h2>
         <p>
-          Create a signature from the correct company and location template.
-          It will be saved in this browser's signature list.
+          Choose an office to load its defaults. Clear optional fields to remove them.
+          Signatures are saved in this browser.
         </p>
         <label class="generator-field">
           Company / location
@@ -414,30 +444,10 @@
             </optgroup>
           </select>
         </label>
-        <label class="generator-field">
-          Full name
-          <input id="generator-name" required autocomplete="name" />
-        </label>
-        <label class="generator-field">
-          Position
-          <input id="generator-position" required autocomplete="organization-title" />
-        </label>
-        <label class="generator-field">
-          Email
-          <input id="generator-email" type="email" required autocomplete="email" />
-        </label>
-        <label class="generator-field">
-          Phone
-          <input id="generator-phone" required autocomplete="tel" />
-        </label>
-        <label class="generator-field">
-          Closing salutation
-          <textarea id="generator-closing" required>Please contact me if you require further clarification.
-Thank you.
-Yours faithfully,</textarea>
-        </label>
-        <div class="generator-error" id="generator-error"></div>
+        <div id="generator-fields"></div>
+        <div class="generator-error" id="generator-error" role="alert"></div>
         <div class="generator-actions">
+          <button id="restore-defaults" type="button">Reset defaults</button>
           <button id="generator-cancel" type="button">Cancel</button>
           <button id="generator-submit" type="submit">Generate signature</button>
         </div>
@@ -516,37 +526,37 @@ Yours faithfully,</textarea>
       const generatorTemplates = {
         "ghothane-melbourne": {
           companyId: "ghothane-lawyers",
-          file: "ghothane-lawyers/new-employee-melbourne-template.html",
+          file: "ghothane-lawyers/demo-tonnou-melbourne.html",
           label: "Ghothane Lawyers — Melbourne only",
         },
         "ghothane-sydney": {
           companyId: "ghothane-lawyers",
-          file: "ghothane-lawyers/new-employee-sydney-template.html",
+          file: "ghothane-lawyers/demo-tonnou-sydney.html",
           label: "Ghothane Lawyers — Sydney only",
         },
         "ghothane-both": {
           companyId: "ghothane-lawyers",
-          file: "ghothane-lawyers/new-employee-both-template.html",
+          file: "ghothane-lawyers/demo-tonnou-melbourne-sydney.html",
           label: "Ghothane Lawyers — Melbourne & Sydney",
         },
         "twgg-melbourne": {
           companyId: "twgg",
-          file: "twgg/new-employee-melbourne-template.html",
+          file: "twgg/demo-tonnou-melbourne.html",
           label: "TWGG — Melbourne only",
         },
         "twgg-kathmandu": {
           companyId: "twgg",
-          file: "twgg/new-employee-kathmandu-template.html",
+          file: "twgg/demo-tonnou-kathmandu.html",
           label: "TWGG — Kathmandu only",
         },
         "twgg-pokhara": {
           companyId: "twgg",
-          file: "twgg/new-employee-pokhara-template.html",
+          file: "twgg/demo-tonnou-pokhara.html",
           label: "TWGG — Pokhara only",
         },
         "twgg-all": {
           companyId: "twgg",
-          file: "twgg/new-employee-all-locations-template.html",
+          file: "twgg/demo-tonnou-all-locations.html",
           label: "TWGG — Melbourne, Sydney, Kathmandu & Pokhara",
         },
       };
@@ -566,37 +576,17 @@ Yours faithfully,</textarea>
         localStorage.setItem(generatedStorageKey, JSON.stringify(signatures));
       const migrateGeneratedSignatures = () => {
         const signatures = loadGeneratedSignatures();
-        const updated = signatures.map((signature) => ({
-          ...signature,
-          companyId: [
+        const updated = signatures.map((signature) =>
+          [
             "ghothane-lawyers-multiple",
             "ghothane-lawyers-single",
           ].includes(signature.companyId)
-            ? "ghothane-lawyers"
-            : signature.companyId,
-        }));
+            ? { ...signature, companyId: "ghothane-lawyers" }
+            : signature,
+        );
         if (updated.some((signature, index) => signature !== signatures[index])) {
           saveGeneratedSignatures(updated);
         }
-      };
-      const removeKathmanduPostOfficeFromGeneratedSignatures = () => {
-        const signatures = loadGeneratedSignatures();
-        let changed = false;
-        const updated = signatures.map((signature) => {
-          if (
-            !signature.position?.includes("Kathmandu") ||
-            !signature.html?.includes("+977 9709 169 057")
-          ) {
-            return signature;
-          }
-          const html = signature.html.replace(
-            /<tr><td[^>]*><img[^>]*post-mail-box[^>]*><\/td><td[^>]*>\+977 9709 169 057<\/td><\/tr>\s*/i,
-            "",
-          );
-          if (html !== signature.html) changed = true;
-          return { ...signature, html };
-        });
-        if (changed) saveGeneratedSignatures(updated);
       };
       const deleteGeneratedSignature = (id) => {
         const signature = loadGeneratedSignatures().find((item) => item.id === id);
@@ -663,11 +653,15 @@ Yours faithfully,</textarea>
         signaturesFor(company).forEach((sig) => {
           const card = document.createElement("div");
           card.className = "sig-card";
-          card.innerHTML = `<div class="sig-avatar">${initials(sig.name)}</div><div class="sig-name">${escapeHtml(sig.name)}</div><div class="sig-pos">${escapeHtml(sig.position)}</div>${sig.variant ? `<div class="sig-variant">${escapeHtml(sig.variant)}</div>` : ""}<div class="sig-email">${escapeHtml(sig.email)}</div>${sig.generated ? '<div class="sig-card-actions"><button class="delete-signature" type="button">Delete</button></div>' : ""}`;
+          card.innerHTML = `<div class="sig-avatar">${escapeHtml(initials(sig.name))}</div><div class="sig-name">${escapeHtml(sig.name)}</div><div class="sig-pos">${escapeHtml(sig.position)}</div>${sig.variant ? `<div class="sig-variant">${escapeHtml(sig.variant)}</div>` : ""}<div class="sig-email">${escapeHtml(sig.email)}</div>${sig.generated ? '<div class="sig-card-actions"><button class="edit-signature" type="button">Edit</button><button class="delete-signature" type="button">Delete</button></div>' : ""}`;
           card.addEventListener("click", () =>
             openSignatureInNewTab(company, sig),
           );
           if (sig.generated) {
+            card.querySelector(".edit-signature").addEventListener("click", (event) => {
+              event.stopPropagation();
+              openGenerator(sig);
+            });
             card.querySelector(".delete-signature").addEventListener("click", (event) => {
               event.stopPropagation();
               deleteGeneratedSignature(sig.id);
@@ -724,77 +718,9 @@ Yours faithfully,</textarea>
           } catch (e) {}
         });
 
-      const generatorOverlay = document.getElementById("generator-overlay");
-      const generatorError = document.getElementById("generator-error");
-      const closeGenerator = () => {
-        generatorOverlay.classList.remove("open");
-        generatorOverlay.setAttribute("aria-hidden", "true");
-        generatorError.classList.remove("show");
-        generatorError.textContent = "";
-      };
-      document.getElementById("open-generator").addEventListener("click", () => {
-        generatorOverlay.classList.add("open");
-        generatorOverlay.setAttribute("aria-hidden", "false");
-        document.getElementById("generator-name").focus();
-      });
-      document.getElementById("generator-cancel").addEventListener("click", closeGenerator);
-      generatorOverlay.addEventListener("click", (event) => {
-        if (event.target === generatorOverlay) closeGenerator();
-      });
-      document.getElementById("generator-form").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        const type = document.getElementById("generator-template").value;
-        const definition = generatorTemplates[type];
-        const name = document.getElementById("generator-name").value.trim();
-        const position = document.getElementById("generator-position").value.trim();
-        const email = document.getElementById("generator-email").value.trim();
-        const phone = document.getElementById("generator-phone").value.trim();
-        const closing = document.getElementById("generator-closing").value.trim();
-        if (!definition || !name || !position || !email || !phone || !closing) return;
-        try {
-          const response = await fetch(definition.file);
-          if (!response.ok) throw new Error("Template could not be loaded.");
-          const phoneDigits = phone.replace(/[^+\d]/g, "");
-          const closingRows = closing
-            .split(/\r?\n/)
-            .filter((line) => line.trim())
-            .map(
-              (line) =>
-                `<tr><td style="padding:0 0 8px 0">${escapeHtml(line.trim())}</td></tr>`,
-            )
-            .join("");
-          const signOffRows = `${closingRows}<tr><td style="font-weight:bold;line-height:22px">${escapeHtml(name)}</td></tr><tr><td style="line-height:22px;padding-bottom:12px">${escapeHtml(position)}</td></tr>`;
-          const html = (await response.text())
-            .replace(/(<table\b[^>]*>)[\s\S]*?<\/table>/, `$1${signOffRows}</table>`)
-            .replaceAll("{{FULL_NAME}}", escapeHtml(name))
-            .replaceAll("{{EMAIL}}", escapeHtml(email))
-            .replaceAll("{{PHONE_DISPLAY}}", escapeHtml(phone))
-            .replaceAll("{{PHONE_DIGITS}}", escapeHtml(phoneDigits));
-          const generated = loadGeneratedSignatures();
-          generated.push({
-            id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-            companyId: definition.companyId,
-            name,
-            email,
-            position,
-            generated: true,
-            html,
-          });
-          saveGeneratedSignatures(generated);
-          document.getElementById("generator-form").reset();
-          closeGenerator();
-          const company = companies.find((item) => item.id === definition.companyId);
-          renderCompany(company);
-        } catch (error) {
-          generatorError.textContent =
-            "The template could not be loaded. Open this site through its hosted web address and try again.";
-          generatorError.classList.add("show");
-        }
-      });
-
       migrateGeneratedSignatures();
-      removeKathmanduPostOfficeFromGeneratedSignatures();
       renderHome();
     </script>
+    <script src="generator.js"></script>
   </body>
 </html>
